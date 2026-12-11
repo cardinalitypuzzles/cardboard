@@ -11,7 +11,7 @@ python = "^3.15" # keep runtime.txt, Dockerfile and .github/workflows/pre-submit
 Django = ">=6.0.10"
 python-dotenv = "^0.19.2"
 google-api-python-client = "^2.33.0"
-social-auth-app-django = "^5.4.1"
+social-auth-app-django = "^5.6.0"
 django-taggit = ">=7.0.0"
 url-normalize = "^1.4.3"
 gunicorn = "^23.0.0"
