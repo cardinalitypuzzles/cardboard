@@ -1103,14 +1103,14 @@ typing_extensions = ">=3.10.0.0"
 
 [[package]]
 name = "django"
-version = "6.0.10"
+version = "6.0.11"
 description = "A high-level Python web framework that encourages rapid development and clean, pragmatic design."
 optional = false
 python-versions = ">=3.12"
 groups = ["main", "dev"]
 files = [
-    {file = "django-6.0.10-py3-none-any.whl", hash = "sha256:2a6fe22f319d71fd0ea1e70cded76c6449225cb9903234f8992ee3d21eded5e8"},
-    {file = "django-6.0.10.tar.gz", hash = "sha256:6005d030df924f85088454c18bd35dcf082b058aa355ad3df520d8de9aef9f41"},
+    {file = "django-6.0.11-py3-none-any.whl", hash = "sha256:409d1ecf060c390f3538f782bfdd89c459152f477b530eb0285d1e73d17561ed"},
+    {file = "django-6.0.11.tar.gz", hash = "sha256:54959d52de552eca94266c7d1ca5eff780245457432b0e8c4b26d43637bbc04e"},
 ]
 
 [package.dependencies]
@@ -2879,4 +2879,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.15"
-content-hash = "2a886464c142714d9f1ff04477f34d4fb1212055b42d37d1dfd2c4638bdaedfa"
+content-hash = "a37823aae61c3afc61354e8ca988676dcf655741154c19cba55bfcee936913ff"
