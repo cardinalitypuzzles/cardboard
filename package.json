@@ -8,7 +8,10 @@
   "scripts": {
     "dev": "webpack --config webpack.dev.js",
     "build": "webpack --config webpack.prod.js",
-    "lint": "eslint ./hunts/src/**"
+    "lint": "eslint ./hunts/src/**",
+    "extension:build": "node chrome_extension/build.mjs all",
+    "extension:build:dev": "node chrome_extension/build.mjs dev",
+    "extension:build:prod": "node chrome_extension/build.mjs prod"
   },
   "devDependencies": {
     "@babel/preset-typescript": "^7.26.0",
