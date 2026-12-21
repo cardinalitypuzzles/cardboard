@@ -9,14 +9,25 @@ const sendTokenToChromeExtension = ({
   huntId: string;
 }) => {
   // @ts-expect-error
-  if (typeof chrome !== "undefined" && chrome && chrome.runtime) {
+  if (
+    typeof chrome !== "undefined" &&
+    chrome?.runtime &&
+    typeof chrome.runtime.sendMessage === "function"
+  ) {
     // @ts-expect-error
-    chrome.runtime.sendMessage(extensionId, { huntId }, (response) => {
-      if (!response.success) {
-        console.log("Error sending message: ", response);
-        return response;
+    chrome.runtime.sendMessage(
+      extensionId,
+      { huntId },
+      (response?: { success?: boolean }) => {
+        // @ts-expect-error
+        if (chrome.runtime.lastError) {
+          return;
+        }
+        if (!response?.success) {
+          console.log("Error sending message: ", response);
+        }
       }
-    });
+    );
   }
 };
 
