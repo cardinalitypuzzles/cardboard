@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from guardian.shortcuts import get_objects_for_user
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 import chat.tasks
 import google_api_lib
 import google_api_lib.tasks
+from accounts.models import ExtensionToken
 from answers.models import Answer
 from chat.models import ChatRoom
 from hunts.models import Hunt
@@ -592,4 +593,20 @@ class HuntListView(APIView):
                 "sheets_enabled": google_api_lib.enabled(),
                 "user": _serialize_user_summary(request.user),
             }
+        )
+
+
+@method_decorator(never_cache, name="dispatch")
+class ExtensionTokenRevokeView(APIView):
+    """Revoke the Bearer token used to authenticate this request."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if isinstance(request.auth, ExtensionToken):
+            request.auth.delete()
+            return Response({"revoked": True}, status=status.HTTP_200_OK)
+        return Response(
+            {"detail": "No extension token used for this request."},
+            status=status.HTTP_400_BAD_REQUEST,
         )
