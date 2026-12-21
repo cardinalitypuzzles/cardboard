@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block page_content %}
+<div class="container py-4" style="max-width: 560px;">
+    <div class="card">
+        <div class="card-body">
+            <h2 class="card-title h4 mb-3">Connect Chrome Extension</h2>
+
+            {% if state == "expired" %}
+                <div class="alert alert-warning" role="alert">
+                    This authorization link is invalid or has expired.
+                </div>
+                <p class="mb-0">
+                    Open the Cardboard Chrome extension and click <strong>Connect to Cardboard</strong> to try again.
+                </p>
+
+            {% elif state == "login_required" %}
+                <p>
+                    Sign in to Cardboard to authorize <strong>{{ session.client_name }}</strong>.
+                </p>
+                {% if is_google_auth_enabled %}
+                    <form method="post" action="{% url 'social:begin' 'google-oauth2' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="btn p-0 border-0 bg-transparent">
+                            <img src="{% static 'signin.png' %}" alt="Login with Google">
+                        </button>
+                    </form>
+                {% else %}
+                    <a class="btn btn-primary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">
+                        Log in to continue
+                    </a>
+                {% endif %}
+
+            {% elif state == "confirm" %}
+                <p>
+                    <strong>{{ session.client_name }}</strong> is requesting access to your Cardboard account
+                    (<strong>{{ user.get_full_name|default:user.username }}</strong>{% if user.email %} — {{ user.email }}{% endif %}).
+                </p>
+                {% if code_error %}
+                    <div class="alert alert-danger" role="alert">{{ code_error }}</div>
+                {% endif %}
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="user_code" class="form-label fw-semibold">
+                            Enter the verification code shown in the Cardboard extension popup
+                        </label>
+                        <input
+                            type="text"
+                            class="form-control font-monospace text-uppercase"
+                            id="user_code"
+                            name="user_code"
+                            placeholder="XXXX-XXXX"
+                            maxlength="16"
+                            autocomplete="off"
+                            autofocus
+                        >
+                    </div>
+                    <p class="small text-muted">
+                        This grants the extension permission to view and update puzzles in hunts you have access to.
+                        You can revoke access at any time from your
+                        <a href="{% url 'extension_tokens' %}">connected extensions page</a>.
+                    </p>
+                    <div class="d-flex gap-2">
+                        <button type="submit" name="action" value="approve" class="btn btn-primary">
+                            Authorize Extension
+                        </button>
+                        <button type="submit" name="action" value="deny" class="btn btn-outline-danger">
+                            Deny
+                        </button>
+                    </div>
+                </form>
+
+            {% elif state == "approved" %}
+                <div class="alert alert-success" role="alert">
+                    Extension authorized! You can close this tab and use the Cardboard Chrome extension.
+                </div>
+                <p class="small text-muted mb-0">
+                    Manage or revoke tokens anytime on your
+                    <a href="{% url 'extension_tokens' %}">connected extensions page</a>.
+                </p>
+
+            {% elif state == "denied" %}
+                <div class="alert alert-secondary" role="alert">
+                    Authorization request denied. No token was issued.
+                </div>
+                <p class="small text-muted mb-0">You can safely close this tab.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
