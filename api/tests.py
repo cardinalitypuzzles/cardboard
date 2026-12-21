@@ -3,12 +3,14 @@ from unittest.mock import patch
 from django.conf import settings
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
+from guardian.shortcuts import assign_perm
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 import google_api_lib
 import google_api_lib.tests
 from accounts.models import Puzzler
+from hunts.models import Hunt
 from puzzles.models import Puzzle, PuzzleActivity
 from puzzles.puzzle_tag import META_COLOR, PuzzleTag, PuzzleTagColor
 
@@ -766,3 +768,62 @@ class SheetTests(CardboardTestCase, TransactionTestCase):
             rename_sheet.assert_called_with(
                 sheet_url=google_api_lib.tests.TEST_SHEET, name=f"{puzzle.name}"
             )
+
+
+class HuntListViewTests(APITestCase):
+    def setUp(self):
+        self.user = Puzzler.objects.create_user(
+            username="solver",
+            email="solver@example.com",
+            password="test-password-123",
+            first_name="Ada",
+            last_name="Lovelace",
+        )
+        self.hunt_active = Hunt.objects.create(
+            name="Active Hunt", url="https://hunt1.example.com", active=True
+        )
+        self.hunt_archived = Hunt.objects.create(
+            name="Archived Hunt", url="https://hunt2.example.com", active=False
+        )
+        self.hunt_denied = Hunt.objects.create(
+            name="Secret Hunt", url="https://hunt3.example.com", active=True
+        )
+        assign_perm("hunt_access", self.user, self.hunt_active)
+        assign_perm("hunt_access", self.user, self.hunt_archived)
+
+    def test_requires_authentication(self):
+        resp = self.client.get("/api/v1/hunts")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_lists_accessible_hunts_and_user_summary(self):
+        self.user.last_accessed_hunt = self.hunt_denied
+        self.user.save(update_fields=["last_accessed_hunt"])
+        self.client.force_login(self.user)
+
+        resp = self.client.get("/api/v1/hunts")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("no-store", resp.get("Cache-Control", ""))
+        data = resp.json()
+        self.assertEqual(
+            [h["id"] for h in data["hunts"]],
+            [self.hunt_active.id, self.hunt_archived.id],
+        )
+        self.assertIsNone(data["last_accessed_hunt_id"])
+        self.assertFalse(data["sheets_enabled"])
+        self.assertEqual(
+            data["user"],
+            {
+                "username": "solver",
+                "email": "solver@example.com",
+                "name": "Ada Lovelace",
+            },
+        )
+        self.assertEqual(
+            data["hunts"][0]["create_channel_by_default"],
+            self.hunt_active.settings.create_channel_by_default,
+        )
+
+        self.user.last_accessed_hunt = self.hunt_active
+        self.user.save(update_fields=["last_accessed_hunt"])
+        resp2 = self.client.get("/api/v1/hunts")
+        self.assertEqual(resp2.json()["last_accessed_hunt_id"], self.hunt_active.id)
