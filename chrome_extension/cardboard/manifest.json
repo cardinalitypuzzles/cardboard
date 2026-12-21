@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Cardboard Chrome Extension:BETA_LOCAL",
-  "description": "THIS EXTENSION IS FOR BETA TESTING",
-  "version": "1.0.4",
+  "name": "Cardboard",
+  "description": "Quickly add and update puzzles in Cardboard during puzzle hunts.",
+  "version": "2.0.0",
   "icons": {
     "16": "images/cardboard_bird.png",
     "32": "images/cardboard_bird.png",
@@ -18,26 +18,21 @@
       "128": "images/cardboard_bird.png"
     }
   },
-  "permissions": [
-    "activeTab",
-    "cookies",
-    "storage"
-  ],
+  "permissions": ["activeTab", "alarms", "storage"],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "host_permissions": [
-    "http://127.0.0.1/*",
-    "http://localhost/*",
     "https://cardboard.rocks/*",
     "https://www.cardboard.rocks/*"
   ],
-  "externally_connectable": {
-    "matches": [
-      "http://127.0.0.1/*",
-      "http://localhost/*",
-      "https://cardboard.rocks/*",
-      "https://www.cardboard.rocks/*"
-    ]
+  "optional_host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
   }
 }
