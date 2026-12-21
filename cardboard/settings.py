@@ -42,14 +42,40 @@ DEBUG = strtobool(os.environ.get("DEBUG", "false"))
 # Heroku does their own Hosts validation
 ALLOWED_HOSTS = ["*"]
 
-CSRF_TRUSTED_ORIGINS = [
-    "chrome-extension://fhldkjfidcbfienegpehemncionolmfa",
+_default_extension_ids = "fhldkjfidcbfienegpehemncionolmfa"
+_extension_ids = [
+    ext_id.strip()
+    for ext_id in os.environ.get("CHROME_EXTENSION_IDS", _default_extension_ids).split(
+        ","
+    )
+    if ext_id.strip()
 ]
+
+# Retained for backward compatibility with older session-based extension installs.
+CSRF_TRUSTED_ORIGINS = [f"chrome-extension://{ext_id}" for ext_id in _extension_ids]
+
+# Scope CORS strictly to API routes without exposing ambient browser cookies.
+# In production, only known extension IDs receive CORS headers; in DEBUG mode,
+# any unpacked Chrome extension ID is allowed for local development.
+CORS_URLS_REGEX = r"^/api/.*$"
+CORS_ALLOW_CREDENTIALS = False
+if DEBUG or strtobool(os.environ.get("CORS_ALLOW_ANY_CHROME_EXTENSION", "False")):
+    CORS_ALLOWED_ORIGIN_REGEXES = [
+        r"^chrome-extension://[a-p]{32}$",
+    ]
+else:
+    CORS_ALLOWED_ORIGINS = [f"chrome-extension://{ext_id}" for ext_id in _extension_ids]
 
 # This should be turned on in production to redirect HTTP to HTTPS
 # The development web server doesn't support HTTPS, however, so do not
 # turn this on in dev.
 SECURE_SSL_REDIRECT = strtobool(os.environ.get("SECURE_SSL_REDIRECT", "False"))
+SESSION_COOKIE_SECURE = strtobool(
+    os.environ.get("SESSION_COOKIE_SECURE", str(SECURE_SSL_REDIRECT))
+)
+CSRF_COOKIE_SECURE = strtobool(
+    os.environ.get("CSRF_COOKIE_SECURE", str(SECURE_SSL_REDIRECT))
+)
 
 # Pass along the original protocol (Heroku does SSL termination)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -176,6 +202,7 @@ LOGIN_ERROR_URL = "/"
 # REST API config
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        "api.authentication.ExtensionTokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
@@ -183,6 +210,8 @@ REST_FRAMEWORK = {
     ],
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
+
+EXTENSION_TOKEN_TTL_DAYS = int(os.environ.get("EXTENSION_TOKEN_TTL_DAYS", "90"))
 
 import dj_database_url
 

@@ -15,6 +15,14 @@ ISOLATED_SETTINGS = {
     "DISCORD_API_TOKEN": None,
     "CHAT_DEFAULT_SERVICE": None,
     "CHAT_SERVICES": {},
+    "CORS_ALLOWED_ORIGIN_REGEXES": [],
+    "SESSION_COOKIE_SECURE": False,
+    "CSRF_COOKIE_SECURE": False,
+    "CACHES": {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    },
 }
 
 
