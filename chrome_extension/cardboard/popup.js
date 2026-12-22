@@ -486,6 +486,7 @@ function renderExistingPuzzle(
 
     let anySucceeded = false;
     let refreshing = false;
+    let refreshed = false;
     try {
       // Execute sequentially so full-row Django saves do not clobber each other.
       // Let all queued writes finish even if the user switches views mid-save.
@@ -500,6 +501,7 @@ function renderExistingPuzzle(
       const refreshPromise = loadHuntPuzzles(huntId);
       expectedHuntSeq = huntSeq;
       await refreshPromise;
+      refreshed = true;
       if (!isStale()) {
         showBanner("Puzzle updated.", "success");
       }
@@ -508,17 +510,22 @@ function renderExistingPuzzle(
         return;
       }
       if (!refreshing && anySucceeded && !(err instanceof AuthExpiredError)) {
+        refreshing = true;
         try {
           const refreshPromise = loadHuntPuzzles(huntId);
           expectedHuntSeq = huntSeq;
           await refreshPromise;
+          refreshed = true;
         } catch {
           // Preserve original error banner below.
         }
       }
+      if (isStale()) {
+        return;
+      }
       await handleError(err);
     } finally {
-      if (!isStale()) {
+      if (!refreshed && !isStale()) {
         els.puzzleButton.disabled = false;
         els.puzzleButton.textContent = "Save Changes";
       }
@@ -913,7 +920,9 @@ function getSelectedServerUrl() {
 }
 
 els.serverPreset.addEventListener("change", () => {
-  els.customServerGroup.hidden = els.serverPreset.value !== "custom";
+  const isCustom = els.serverPreset.value === "custom";
+  els.customServerGroup.hidden = !isCustom;
+  els.customServerUrl.disabled = !isCustom;
 });
 
 els.connectForm.addEventListener("submit", async (e) => {

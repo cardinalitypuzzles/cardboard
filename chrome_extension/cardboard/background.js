@@ -66,9 +66,15 @@ async function getPendingAuth() {
   return data[SESSION_KEYS.PENDING_AUTH] || null;
 }
 
-async function clearPendingAuthUnlocked(errorMessage = null) {
+async function clearPendingAuthUnlocked(
+  errorMessage = null,
+  { isCancel = false } = {}
+) {
   authGeneration += 1;
-  cancelGeneration += 1;
+  if (isCancel) {
+    cancelGeneration += 1;
+    startAuthInFlight = null;
+  }
   exchangeInFlight = null;
   stopPolling();
   await chrome.storage.session.remove([SESSION_KEYS.PENDING_AUTH]);
@@ -81,8 +87,10 @@ async function clearPendingAuthUnlocked(errorMessage = null) {
   }
 }
 
-function clearPendingAuth(errorMessage = null) {
-  return withAuthStateLock(() => clearPendingAuthUnlocked(errorMessage));
+function clearPendingAuth(errorMessage = null, options = {}) {
+  return withAuthStateLock(() =>
+    clearPendingAuthUnlocked(errorMessage, options)
+  );
 }
 
 function parseRetryAfterMs(response) {
@@ -553,7 +561,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ ok: true, data: result });
       } else if (message?.type === "CANCEL_AUTH") {
-        await clearPendingAuth();
+        await clearPendingAuth(null, { isCancel: true });
         sendResponse({ ok: true });
       } else if (message?.type === "DISCONNECT") {
         const result = await handleDisconnect(message.origin, message.token);
