@@ -11,10 +11,7 @@ import {
   isValidId,
   manifestAllowsLocalhost,
   normalizeServerOrigin,
-  removeConnection,
-  setActiveOrigin,
   toOriginMatchPattern,
-  updateConnectionMetadata,
 } from "./shared.js";
 
 const META_TAG_COLOR = "#212529";
@@ -153,7 +150,11 @@ async function apiFetch(
   });
 
   if (response.status === 401) {
-    await removeConnection(origin);
+    await sendBackgroundMessage({
+      type: "INVALIDATE_CONNECTION",
+      origin,
+      token,
+    }).catch(() => {});
     throw new AuthExpiredError(
       "Your extension token expired or was revoked. Please reconnect.",
       origin
@@ -211,6 +212,9 @@ function findMatchingPuzzle(puzzles, tab) {
     if (puzzle.url === tab.url) {
       return { puzzle, fromSheet: false };
     }
+  }
+
+  for (const puzzle of puzzles) {
     let puzzleHasHash = false;
     try {
       puzzleHasHash = Boolean(new URL(puzzle.url).hash);
@@ -385,19 +389,8 @@ function renderExistingPuzzle(
     const alreadyHasSelectedMeta = nonSelfMetaTags.some(
       (tag) => tag.name === selectedMeta
     );
-    if (
-      initialMetaTag &&
-      isValidId(initialMetaTag.id) &&
-      selectedMeta !== initialMetaTag.name
-    ) {
-      operations.push(() =>
-        apiFetch(
-          `/api/v1/puzzles/${puzzle.id}/tags/${initialMetaTag.id}`,
-          { method: "DELETE" },
-          reqCtx
-        )
-      );
-    }
+    // Add the replacement meta before deleting the old one so a rejected
+    // replacement (e.g. cycle) leaves the existing assignment intact.
     if (selectedMeta !== "" && !alreadyHasSelectedMeta) {
       operations.push(() =>
         apiFetch(
@@ -409,6 +402,19 @@ function renderExistingPuzzle(
               color: META_TAG_COLOR,
             }),
           },
+          reqCtx
+        )
+      );
+    }
+    if (
+      initialMetaTag &&
+      isValidId(initialMetaTag.id) &&
+      selectedMeta !== initialMetaTag.name
+    ) {
+      operations.push(() =>
+        apiFetch(
+          `/api/v1/puzzles/${puzzle.id}/tags/${initialMetaTag.id}`,
+          { method: "DELETE" },
           reqCtx
         )
       );
@@ -482,12 +488,13 @@ function renderExistingPuzzle(
     let refreshing = false;
     try {
       // Execute sequentially so full-row Django saves do not clobber each other.
+      // Let all queued writes finish even if the user switches views mid-save.
       for (const runOp of operations) {
         await runOp();
         anySucceeded = true;
-        if (isStale()) {
-          return;
-        }
+      }
+      if (isStale()) {
+        return;
       }
       refreshing = true;
       const refreshPromise = loadHuntPuzzles(huntId);
@@ -754,7 +761,7 @@ async function showConnectView({ allowBack = false } = {}) {
       btn.append(label, meta);
       btn.addEventListener("click", async () => {
         showBanner(null);
-        await setActiveOrigin(origin);
+        await sendBackgroundMessage({ type: "SET_ACTIVE_ORIGIN", origin });
         await showMainView();
       });
       els.savedConnectionsList.append(btn);
@@ -835,7 +842,12 @@ async function showMainView() {
       typeof data.sheets_enabled === "boolean" ? data.sheets_enabled : true;
 
     if (data.user) {
-      await updateConnectionMetadata(origin, { user: data.user });
+      await sendBackgroundMessage({
+        type: "UPDATE_CONNECTION_METADATA",
+        origin,
+        token,
+        patch: { user: data.user },
+      }).catch(() => {});
       renderAccountInfo(origin, data.user);
     }
 
@@ -865,7 +877,12 @@ async function showMainView() {
     );
     currentHuntId = Number(chosenId);
     els.huntSelect.value = String(currentHuntId);
-    await updateConnectionMetadata(origin, { huntId: currentHuntId });
+    await sendBackgroundMessage({
+      type: "UPDATE_CONNECTION_METADATA",
+      origin,
+      token,
+      patch: { huntId: currentHuntId },
+    }).catch(() => {});
 
     await loadHuntPuzzles(currentHuntId);
   } catch (err) {
@@ -1001,6 +1018,7 @@ els.disconnectButton.addEventListener("click", async () => {
     await sendBackgroundMessage({
       type: "DISCONNECT",
       origin: currentOrigin,
+      token: currentToken,
     });
     currentOrigin = null;
     currentToken = null;
@@ -1018,7 +1036,12 @@ els.huntSelect.addEventListener("change", async () => {
     return;
   }
   currentHuntId = nextHuntId;
-  await updateConnectionMetadata(currentOrigin, { huntId: currentHuntId });
+  await sendBackgroundMessage({
+    type: "UPDATE_CONNECTION_METADATA",
+    origin: currentOrigin,
+    token: currentToken,
+    patch: { huntId: currentHuntId },
+  }).catch(() => {});
   try {
     await loadHuntPuzzles(currentHuntId);
   } catch (err) {

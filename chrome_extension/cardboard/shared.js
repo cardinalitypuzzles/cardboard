@@ -238,11 +238,21 @@ export async function saveConnection(origin, connectionData) {
  * Update cached metadata (e.g. user/huntId) for an existing connection without
  * changing ACTIVE_ORIGIN or recreating a removed connection.
  */
-export async function updateConnectionMetadata(origin, patch) {
+export async function updateConnectionMetadata(
+  origin,
+  patch,
+  { expectedToken } = {}
+) {
   const normalized = normalizeServerOrigin(origin);
   const { connections } = await getStoredConnections();
   if (!connections[normalized]) {
-    return;
+    return false;
+  }
+  if (
+    expectedToken !== undefined &&
+    connections[normalized].token !== expectedToken
+  ) {
+    return false;
   }
   connections[normalized] = {
     ...connections[normalized],
@@ -251,11 +261,21 @@ export async function updateConnectionMetadata(origin, patch) {
   await chrome.storage.local.set({
     [STORAGE_KEYS.CONNECTIONS]: connections,
   });
+  return true;
 }
 
-export async function removeConnection(origin) {
+export async function removeConnection(origin, { expectedToken } = {}) {
   const normalized = normalizeServerOrigin(origin);
   const { activeOrigin, connections } = await getStoredConnections();
+  if (!connections[normalized]) {
+    return false;
+  }
+  if (
+    expectedToken !== undefined &&
+    connections[normalized].token !== expectedToken
+  ) {
+    return false;
+  }
   delete connections[normalized];
   const remaining = Object.keys(connections);
   const nextActive =
@@ -268,6 +288,7 @@ export async function removeConnection(origin) {
     [STORAGE_KEYS.ACTIVE_ORIGIN]: nextActive,
     [STORAGE_KEYS.CONNECTIONS]: connections,
   });
+  return true;
 }
 
 export async function setActiveOrigin(origin) {

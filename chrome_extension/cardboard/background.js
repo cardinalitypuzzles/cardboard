@@ -9,8 +9,10 @@ import {
   normalizeServerOrigin,
   removeConnection,
   saveConnection,
+  setActiveOrigin,
   sha256Hex,
   toOriginMatchPattern,
+  updateConnectionMetadata,
 } from "./shared.js";
 
 const POLL_INTERVAL_MS = 2500;
@@ -21,6 +23,22 @@ let pollTimerId = null;
 let exchangeInFlight = null;
 let startAuthInFlight = null;
 let authGeneration = 0;
+let cancelGeneration = 0;
+let latestStartSeq = 0;
+let connectionLock = Promise.resolve();
+let authStateLock = Promise.resolve();
+
+function withConnectionLock(fn) {
+  const next = connectionLock.then(fn, fn);
+  connectionLock = next.catch(() => {});
+  return next;
+}
+
+function withAuthStateLock(fn) {
+  const next = authStateLock.then(fn, fn);
+  authStateLock = next.catch(() => {});
+  return next;
+}
 
 function clearPollTimer() {
   if (pollTimerId !== null) {
@@ -48,8 +66,9 @@ async function getPendingAuth() {
   return data[SESSION_KEYS.PENDING_AUTH] || null;
 }
 
-async function clearPendingAuth(errorMessage = null) {
+async function clearPendingAuthUnlocked(errorMessage = null) {
   authGeneration += 1;
+  cancelGeneration += 1;
   exchangeInFlight = null;
   stopPolling();
   await chrome.storage.session.remove([SESSION_KEYS.PENDING_AUTH]);
@@ -60,6 +79,10 @@ async function clearPendingAuth(errorMessage = null) {
   } else {
     await chrome.storage.session.remove([SESSION_KEYS.LAST_AUTH_ERROR]);
   }
+}
+
+function clearPendingAuth(errorMessage = null) {
+  return withAuthStateLock(() => clearPendingAuthUnlocked(errorMessage));
 }
 
 function parseRetryAfterMs(response) {
@@ -86,9 +109,13 @@ async function doExchangePendingAuth() {
     (await getPendingAuth())?.sessionId === pending.sessionId;
 
   if (Date.now() >= pending.expiresAt) {
-    if (await isCurrent()) {
-      await clearPendingAuth("Authorization timed out. Please try again.");
-    }
+    await withAuthStateLock(async () => {
+      if (await isCurrent()) {
+        await clearPendingAuthUnlocked(
+          "Authorization timed out. Please try again."
+        );
+      }
+    });
     return { status: "expired" };
   }
 
@@ -142,25 +169,35 @@ async function doExchangePendingAuth() {
     data.status === "approved" &&
     typeof data.token === "string"
   ) {
-    await saveConnection(pending.origin, {
-      token: data.token,
-      expiresAt: data.expires_at || null,
-      user: data.user || null,
+    return withAuthStateLock(async () => {
+      if (!(await isCurrent())) {
+        return { status: "stale" };
+      }
+      await withConnectionLock(() =>
+        saveConnection(pending.origin, {
+          token: data.token,
+          expiresAt: data.expires_at || null,
+          user: data.user || null,
+        })
+      );
+      await clearPendingAuthUnlocked();
+      chrome.action.setBadgeText({ text: "OK" });
+      chrome.action.setBadgeBackgroundColor({ color: "#198754" });
+      if (chrome.alarms) {
+        chrome.alarms.create(CLEAR_BADGE_ALARM, { delayInMinutes: 0.5 });
+      }
+      return { status: "approved", origin: pending.origin };
     });
-    if (await isCurrent()) {
-      await clearPendingAuth();
-    }
-    chrome.action.setBadgeText({ text: "OK" });
-    chrome.action.setBadgeBackgroundColor({ color: "#198754" });
-    if (chrome.alarms) {
-      chrome.alarms.create(CLEAR_BADGE_ALARM, { delayInMinutes: 0.5 });
-    }
-    return { status: "approved", origin: pending.origin };
   }
 
   const errorMessage = formatErrorBody(data, response.status);
-  await clearPendingAuth(errorMessage);
-  return { status: "error", error: errorMessage };
+  return withAuthStateLock(async () => {
+    if (!(await isCurrent())) {
+      return { status: "stale" };
+    }
+    await clearPendingAuthUnlocked(errorMessage);
+    return { status: "error", error: errorMessage };
+  });
 }
 
 function exchangePendingAuth() {
@@ -205,9 +242,8 @@ if (chrome.alarms) {
 }
 
 async function startAuthFlow(rawOrigin, { openActiveTab = false } = {}) {
-  const gen = ++authGeneration;
-  exchangeInFlight = null;
-  stopPolling();
+  const startSeq = ++latestStartSeq;
+  const cancelCountAtStart = cancelGeneration;
   const origin = normalizeServerOrigin(rawOrigin);
   if (isDevOrigin(origin) && !manifestAllowsLocalhost()) {
     throw new Error(
@@ -283,32 +319,47 @@ async function startAuthFlow(rawOrigin, { openActiveTab = false } = {}) {
     expiresAt: Date.now() + expiresInSeconds * 1000,
   };
 
+  const gen = await withAuthStateLock(async () => {
+    if (
+      startSeq !== latestStartSeq ||
+      cancelGeneration !== cancelCountAtStart
+    ) {
+      throw new Error("Authorization request was superseded.");
+    }
+    const nextGen = ++authGeneration;
+    exchangeInFlight = null;
+    stopPolling();
+    await chrome.storage.session.remove([
+      SESSION_KEYS.LAST_AUTH_ERROR,
+      SESSION_KEYS.PENDING_PERMISSION_ORIGIN,
+    ]);
+    await chrome.storage.session.set({ [SESSION_KEYS.PENDING_AUTH]: pending });
+    // Start polling and register the wake-up alarm before opening any tab.
+    ensurePollAlarm();
+    scheduleNextPoll();
+    return nextGen;
+  });
+
   if (gen !== authGeneration) {
     throw new Error("Authorization request was superseded.");
   }
-
-  await chrome.storage.session.remove([
-    SESSION_KEYS.LAST_AUTH_ERROR,
-    SESSION_KEYS.PENDING_PERMISSION_ORIGIN,
-  ]);
-  await chrome.storage.session.set({ [SESSION_KEYS.PENDING_AUTH]: pending });
-
-  // Start polling and register the wake-up alarm before opening any tab.
-  ensurePollAlarm();
-  scheduleNextPoll();
 
   const tab = await chrome.tabs.create({
     url: parsedAuthUrl.href,
     active: openActiveTab,
   });
-  if (
-    tab &&
-    typeof tab.id === "number" &&
-    gen === authGeneration &&
-    (await getPendingAuth())?.sessionId === pending.sessionId
-  ) {
-    pending.tabId = tab.id;
-    await chrome.storage.session.set({ [SESSION_KEYS.PENDING_AUTH]: pending });
+  if (tab && typeof tab.id === "number") {
+    await withAuthStateLock(async () => {
+      if (
+        gen === authGeneration &&
+        (await getPendingAuth())?.sessionId === pending.sessionId
+      ) {
+        pending.tabId = tab.id;
+        await chrome.storage.session.set({
+          [SESSION_KEYS.PENDING_AUTH]: pending,
+        });
+      }
+    });
   }
 
   return {
@@ -352,14 +403,18 @@ async function handleFocusAuthTab() {
     url: pending.authorizeUrl,
     active: true,
   });
-  if (
-    tab &&
-    typeof tab.id === "number" &&
-    gen === authGeneration &&
-    (await getPendingAuth())?.sessionId === pending.sessionId
-  ) {
-    pending.tabId = tab.id;
-    await chrome.storage.session.set({ [SESSION_KEYS.PENDING_AUTH]: pending });
+  if (tab && typeof tab.id === "number") {
+    await withAuthStateLock(async () => {
+      if (
+        gen === authGeneration &&
+        (await getPendingAuth())?.sessionId === pending.sessionId
+      ) {
+        pending.tabId = tab.id;
+        await chrome.storage.session.set({
+          [SESSION_KEYS.PENDING_AUTH]: pending,
+        });
+      }
+    });
   }
   return { focused: true };
 }
@@ -391,12 +446,13 @@ async function maybeRemoveOptionalHostPermission(origin) {
   }
 }
 
-async function handleDisconnect(rawOrigin) {
+async function handleDisconnect(rawOrigin, expectedToken) {
   const origin = normalizeServerOrigin(rawOrigin);
   const { connections } = await getStoredConnections();
-  const conn = connections[origin];
+  const tokenToRevoke =
+    expectedToken !== undefined ? expectedToken : connections[origin]?.token;
 
-  if (conn && conn.token) {
+  if (tokenToRevoke) {
     try {
       await fetch(`${origin}/api/v1/auth/extension/revoke`, {
         method: "POST",
@@ -404,16 +460,23 @@ async function handleDisconnect(rawOrigin) {
         credentials: "omit",
         redirect: "error",
         headers: {
-          Authorization: `Bearer ${conn.token}`,
+          Authorization: `Bearer ${tokenToRevoke}`,
         },
       });
     } catch {
-      // Best-effort server revocation; always clear local token.
+      // Best-effort server revocation; always clear matching local token.
     }
   }
 
-  await removeConnection(origin);
-  await maybeRemoveOptionalHostPermission(origin);
+  await withConnectionLock(async () => {
+    const removed = await removeConnection(
+      origin,
+      tokenToRevoke !== undefined ? { expectedToken: tokenToRevoke } : {}
+    );
+    if (removed) {
+      await maybeRemoveOptionalHostPermission(origin);
+    }
+  });
   return { disconnected: true };
 }
 
@@ -493,8 +556,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await clearPendingAuth();
         sendResponse({ ok: true });
       } else if (message?.type === "DISCONNECT") {
-        const result = await handleDisconnect(message.origin);
+        const result = await handleDisconnect(message.origin, message.token);
         sendResponse({ ok: true, data: result });
+      } else if (message?.type === "INVALIDATE_CONNECTION") {
+        const removed = await withConnectionLock(async () => {
+          const didRemove = await removeConnection(message.origin, {
+            expectedToken: message.token,
+          });
+          if (didRemove) {
+            await maybeRemoveOptionalHostPermission(message.origin);
+          }
+          return didRemove;
+        });
+        sendResponse({ ok: true, data: { removed } });
+      } else if (message?.type === "UPDATE_CONNECTION_METADATA") {
+        const updated = await withConnectionLock(() =>
+          updateConnectionMetadata(message.origin, message.patch, {
+            expectedToken: message.token,
+          })
+        );
+        sendResponse({ ok: true, data: { updated } });
+      } else if (message?.type === "SET_ACTIVE_ORIGIN") {
+        await withConnectionLock(() => setActiveOrigin(message.origin));
+        sendResponse({ ok: true });
       } else {
         sendResponse({ ok: false, error: "Unknown message type." });
       }
