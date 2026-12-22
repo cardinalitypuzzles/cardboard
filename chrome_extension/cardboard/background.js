@@ -461,18 +461,23 @@ async function handleDisconnect(rawOrigin, expectedToken) {
     expectedToken !== undefined ? expectedToken : connections[origin]?.token;
 
   if (tokenToRevoke) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
     try {
       await fetch(`${origin}/api/v1/auth/extension/revoke`, {
         method: "POST",
         mode: "cors",
         credentials: "omit",
         redirect: "error",
+        signal: controller.signal,
         headers: {
           Authorization: `Bearer ${tokenToRevoke}`,
         },
       });
     } catch {
       // Best-effort server revocation; always clear matching local token.
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
