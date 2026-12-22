@@ -79,4 +79,9 @@ urlpatterns = [
         tag_detail,
         name="tag_detail",
     ),
+    path(
+        "v1/auth/extension/revoke",
+        views.ExtensionTokenRevokeView.as_view(),
+        name="extension_token_revoke",
+    ),
 ]
