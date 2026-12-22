@@ -147,7 +147,9 @@ async function doExchangePendingAuth() {
       expiresAt: data.expires_at || null,
       user: data.user || null,
     });
-    await clearPendingAuth();
+    if (await isCurrent()) {
+      await clearPendingAuth();
+    }
     chrome.action.setBadgeText({ text: "OK" });
     chrome.action.setBadgeBackgroundColor({ color: "#198754" });
     if (chrome.alarms) {

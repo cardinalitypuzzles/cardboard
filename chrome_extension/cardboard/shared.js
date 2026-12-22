@@ -57,7 +57,12 @@ export function normalizeServerOrigin(rawUrl) {
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (!host || host.endsWith(".") || host.includes("..")) {
+  if (
+    !host ||
+    host.startsWith(".") ||
+    host.endsWith(".") ||
+    host.includes("..")
+  ) {
     throw new Error(
       "Invalid URL. Include https:// (or http://localhost:8000)."
     );
