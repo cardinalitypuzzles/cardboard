@@ -548,11 +548,10 @@ class PuzzleNotesView(viewsets.ViewSet):
 
 
 def _serialize_user_summary(user):
-    full_name = f"{user.first_name} {user.last_name}".strip()
     return {
         "username": user.username,
         "email": user.email,
-        "name": full_name or user.username,
+        "name": user.get_full_name() or user.username,
     }
 
 
@@ -574,8 +573,6 @@ class HuntListView(APIView):
                 "name": hunt.name,
                 "slug": hunt.slug,
                 "active": hunt.active,
-                "url": hunt.url,
-                "has_drive": bool(hunt.settings.google_drive_human_url),
                 "create_channel_by_default": hunt.settings.create_channel_by_default,
             }
             for hunt in hunts
@@ -586,6 +583,8 @@ class HuntListView(APIView):
             if request.user.last_accessed_hunt_id in accessible_ids
             else None
         )
+        # Bundle user summary, last accessed hunt, and sheets_enabled so the Chrome
+        # extension can initialize its popup in a single round trip.
         return Response(
             {
                 "hunts": hunt_list,
