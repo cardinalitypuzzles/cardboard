@@ -144,7 +144,11 @@ class ExtensionAuthSession(models.Model):
         return timezone.now() >= self.expires_at
 
     def verify_code_verifier(self, code_verifier: str) -> bool:
-        if not isinstance(code_verifier, str) or not (32 <= len(code_verifier) <= 128):
+        if (
+            not isinstance(code_verifier, str)
+            or not (32 <= len(code_verifier) <= 128)
+            or not code_verifier.isascii()
+        ):
             return False
         candidate_hash = hashlib.sha256(code_verifier.encode("utf-8")).hexdigest()
         return hmac.compare_digest(candidate_hash, self.verifier_hash)

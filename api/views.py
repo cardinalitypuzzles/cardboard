@@ -682,6 +682,7 @@ class ExtensionAuthExchangeView(APIView):
             or not SESSION_ID_RE.match(session_id)
             or not isinstance(code_verifier, str)
             or not (32 <= len(code_verifier) <= 128)
+            or not code_verifier.isascii()
         ):
             return Response(
                 {"detail": "session_id and code_verifier are required."},
