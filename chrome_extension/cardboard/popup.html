@@ -2,63 +2,227 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cardboard</title>
     <link rel="stylesheet" href="./popup.css" />
   </head>
   <body>
+    <header class="header">
+      <div class="header-title-row">
+        <h1>Cardboard</h1>
+        <span id="dev_badge" class="badge badge-dev" hidden>DEV</span>
+      </div>
+      <div id="account_bar" class="account-bar" hidden>
+        <span id="account_info" class="account-info"></span>
+        <div class="account-actions">
+          <button id="switch_server_button" type="button" class="link-btn">
+            Servers
+          </button>
+          <a
+            id="manage_tokens_link"
+            class="link-btn"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Tokens</a
+          >
+          <button
+            id="disconnect_button"
+            type="button"
+            class="link-btn link-danger"
+          >
+            Disconnect
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="status_banner" class="status-banner" hidden></div>
+
+    <!-- Connect / Server Selection View -->
+    <section id="connect_view" hidden>
+      <div id="saved_connections_section" class="saved-connections" hidden>
+        <div class="field-label">Connected servers</div>
+        <div id="saved_connections_list" class="saved-connections-list"></div>
+      </div>
+
+      <form id="connect_form" novalidate>
+        <label class="field-label" for="server_preset">Cardboard Server</label>
+        <select id="server_preset" name="server_preset">
+          <option value="https://cardboard.rocks">
+            Cardboard (cardboard.rocks)
+          </option>
+          <option value="http://localhost:8000" id="localhost_preset_option">
+            Local Dev (localhost:8000)
+          </option>
+          <option value="custom">Custom server URL...</option>
+        </select>
+
+        <div id="custom_server_group" hidden>
+          <label class="field-label" for="custom_server_url">Server URL</label>
+          <input
+            id="custom_server_url"
+            type="url"
+            placeholder="https://cardboard.example.com"
+            autocomplete="off"
+            disabled
+          />
+        </div>
+
+        <div class="button-row">
+          <button id="connect_button" type="submit" class="btn-primary">
+            Connect to Cardboard
+          </button>
+          <button
+            id="cancel_switch_button"
+            type="button"
+            class="btn-secondary"
+            hidden
+          >
+            Back
+          </button>
+        </div>
+      </form>
+
+      <div id="pending_auth_box" class="pending-auth" hidden>
+        <p class="pending-title">Enter this code in Cardboard to approve:</p>
+        <div class="code-box">
+          <span class="code-label">Verification code</span>
+          <code id="pending_user_code" class="user-code"></code>
+        </div>
+        <div class="button-row">
+          <button
+            id="open_auth_tab_button"
+            type="button"
+            class="btn-primary"
+          >
+            Copy code &amp; open Cardboard
+          </button>
+          <button
+            id="cancel_auth_button"
+            type="button"
+            class="btn-secondary"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Puzzle View -->
+    <section id="main_view" hidden>
+      <div class="hunt-bar">
+        <div class="hunt-select-row">
+          <label class="field-label" for="hunt_select">Hunt</label>
+          <a
+            id="open_hunt_link"
+            class="link-btn"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+            >Open Hunt</a
+          >
+        </div>
+        <select id="hunt_select"></select>
+      </div>
+
+      <div id="cross_site_links" class="cross-site-links" hidden>
+        <b id="puzzle_message"></b>
+        <a
+          id="google_sheets_link"
+          target="_blank"
+          rel="noopener noreferrer"
+          hidden
+          >Google Sheet</a
+        >
+        <a id="puzzle_link" target="_blank" rel="noopener noreferrer" hidden
+          >Puzzle Link</a
+        >
+      </div>
+
+      <form id="puzzle_form" hidden>
+        <div id="puzzle_fields"></div>
+        <div class="button-row">
+          <button id="puzzle_button" type="submit" class="btn-primary">
+            Add Puzzle
+          </button>
+        </div>
+      </form>
+    </section>
+
     <template id="new_puzzle_template">
-      <li>
-        <label for="puzzle_name">Puzzle Name: </label><br>
-        <input class="puzzle_name" type="text" id="puzzle_name" name="puzzle_name" maxlength="80"><br>
-        <label for="puzzle_url">Puzzle URL: </label><br>
-        <input class="puzzle_url" type="text" id="puzzle_url" name="puzzle_url"><br>
-        <label for="puzzle_meta">Assigned Meta: </label><br>
+      <div class="field-group">
+        <label class="field-label" for="puzzle_name">Puzzle Name</label>
+        <input
+          class="puzzle_name"
+          type="text"
+          id="puzzle_name"
+          name="puzzle_name"
+          maxlength="80"
+          required
+        />
+
+        <label class="field-label" for="puzzle_url">Puzzle URL</label>
+        <input
+          class="puzzle_url"
+          type="url"
+          id="puzzle_url"
+          name="puzzle_url"
+          required
+        />
+
+        <label class="field-label" for="puzzle_meta">Assigned Meta</label>
         <select class="puzzle_meta" id="puzzle_meta" name="puzzle_meta">
-          <option key="none" value="">None</option>
-        </select><br>
-        <input type="checkbox" id="is_meta" name="is_meta">
-        <label for="is_meta"> Is meta</label><br>
-        <input type="checkbox" id="create_channels" name="create_channels">
-        <label for="create_channels"> Create Discord channels</label><br>
-      </li>
-    </template>
-    <template id="existing_puzzle_template">
-      <li>
-        <label for="puzzle_answer">Answer: </label><br>
-        <input class="puzzle_answer" type="text" id="puzzle_answer" name="puzzle_answer" maxlength="80"><br>
-        <input type="checkbox" id="is_backsolved" name="is_backsolved">
-        <label for="is_backsolved"> Backsolved</label><br>
-        <label for="puzzle_status">Puzzle Status: </label><br>
-        <select class="puzzle_status" id="puzzle_status" name="puzzle_status">
-          <option key="SOLVING" value="SOLVING">SOLVING</option>
-          <option key="STUCK" value="STUCK">STUCK</option>
-          <option key="EXTRACTION" value="EXTRACTION">EXTRACTION</option>
-        </select><br>
-        <label for="puzzle_meta">Assigned Meta: </label><br>
-        <select class="puzzle_meta" id="puzzle_meta" name="puzzle_meta">
-          <option key="none" value="">None</option>
-        </select><br>
-        <label for="puzzle_notes">Puzzle Notes: </label><br>
-        <input class="puzzle_notes" type="text" id="puzzle_notes" name="puzzle_notes"><br>
-      </li>
+          <option value="">None</option>
+        </select>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="is_meta" name="is_meta" />
+          Is meta
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="create_channels" name="create_channels" />
+          Create Discord channels
+        </label>
+      </div>
     </template>
 
-    <h1>Cardboard Extension</h1>
-    <div id="hunt_name_tooltip">
-      <b>Hunt</b>: <a id="hunt_name" target="_blank"></a>
-    </div>
-    <br/>
-    <div>
-      <button id="puzzle_button">Add Puzzle</button>
-    </div>
-    <br/>
-    <div id="cross_site_links">
-      <b id="puzzle_message"></b>
-      <a id="google_sheets_link" target="_blank" hidden>Google Sheet</a>
-      <a id="puzzle_link" target="_blank" hidden>Puzzle Link</a>
-    </div>
-    <ul></ul>
+    <template id="existing_puzzle_template">
+      <div class="field-group">
+        <label class="field-label" for="puzzle_answer">Answer</label>
+        <input
+          class="puzzle_answer"
+          type="text"
+          id="puzzle_answer"
+          name="puzzle_answer"
+          maxlength="128"
+        />
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="is_backsolved" name="is_backsolved" />
+          Backsolved
+        </label>
+
+        <label class="field-label" for="puzzle_status">Puzzle Status</label>
+        <select class="puzzle_status" id="puzzle_status" name="puzzle_status">
+          <option value="SOLVING">SOLVING</option>
+          <option value="STUCK">STUCK</option>
+          <option value="EXTRACTION">EXTRACTION</option>
+        </select>
+
+        <label class="field-label" for="puzzle_meta">Assigned Meta</label>
+        <select class="puzzle_meta" id="puzzle_meta" name="puzzle_meta">
+          <option value="">None</option>
+        </select>
+
+        <label class="field-label" for="puzzle_notes">Puzzle Notes</label>
+        <input
+          class="puzzle_notes"
+          type="text"
+          id="puzzle_notes"
+          name="puzzle_notes"
+        />
+      </div>
+    </template>
 
     <script src="./popup.js" type="module"></script>
   </body>
