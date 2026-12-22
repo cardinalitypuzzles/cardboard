@@ -357,10 +357,10 @@ function renderExistingPuzzle(
       return;
     }
 
-    const activeHuntSeq = huntSeq;
+    let expectedHuntSeq = huntSeq;
     const activeViewSeq = viewSeq;
     const isStale = () =>
-      activeHuntSeq !== huntSeq || activeViewSeq !== viewSeq;
+      expectedHuntSeq !== huntSeq || activeViewSeq !== viewSeq;
     els.puzzleButton.disabled = true;
     els.puzzleButton.textContent = "Saving...";
 
@@ -479,6 +479,7 @@ function renderExistingPuzzle(
     }
 
     let anySucceeded = false;
+    let refreshing = false;
     try {
       // Execute sequentially so full-row Django saves do not clobber each other.
       for (const runOp of operations) {
@@ -488,7 +489,10 @@ function renderExistingPuzzle(
           return;
         }
       }
-      await loadHuntPuzzles(huntId);
+      refreshing = true;
+      const refreshPromise = loadHuntPuzzles(huntId);
+      expectedHuntSeq = huntSeq;
+      await refreshPromise;
       if (!isStale()) {
         showBanner("Puzzle updated.", "success");
       }
@@ -496,9 +500,11 @@ function renderExistingPuzzle(
       if (isStale()) {
         return;
       }
-      if (anySucceeded && !(err instanceof AuthExpiredError)) {
+      if (!refreshing && anySucceeded && !(err instanceof AuthExpiredError)) {
         try {
-          await loadHuntPuzzles(huntId);
+          const refreshPromise = loadHuntPuzzles(huntId);
+          expectedHuntSeq = huntSeq;
+          await refreshPromise;
         } catch {
           // Preserve original error banner below.
         }
