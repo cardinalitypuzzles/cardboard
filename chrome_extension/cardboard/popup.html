@@ -45,7 +45,7 @@
         <div id="saved_connections_list" class="saved-connections-list"></div>
       </div>
 
-      <form id="connect_form">
+      <form id="connect_form" novalidate>
         <label class="field-label" for="server_preset">Cardboard Server</label>
         <select id="server_preset" name="server_preset">
           <option value="https://cardboard.rocks">
@@ -64,6 +64,7 @@
             type="url"
             placeholder="https://cardboard.example.com"
             autocomplete="off"
+            disabled
           />
         </div>
 
