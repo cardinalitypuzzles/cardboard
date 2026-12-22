@@ -7,11 +7,16 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
+from guardian.shortcuts import get_objects_for_user
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 import chat.tasks
+import google_api_lib
 import google_api_lib.tasks
 from answers.models import Answer
 from chat.models import ChatRoom
@@ -540,3 +545,51 @@ class PuzzleNotesView(viewsets.ViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(PuzzleNotesSerializer(puzzle).data)
+
+
+def _serialize_user_summary(user):
+    return {
+        "username": user.username,
+        "email": user.email,
+        "name": user.get_full_name() or user.username,
+    }
+
+
+@method_decorator(never_cache, name="dispatch")
+class HuntListView(APIView):
+    """Return the hunts the authenticated user has access to."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        hunts = (
+            get_objects_for_user(request.user, "hunt_access", klass=Hunt)
+            .select_related("settings")
+            .order_by("-active", "-created_on")
+        )
+        hunt_list = [
+            {
+                "id": hunt.id,
+                "name": hunt.name,
+                "slug": hunt.slug,
+                "active": hunt.active,
+                "create_channel_by_default": hunt.settings.create_channel_by_default,
+            }
+            for hunt in hunts
+        ]
+        accessible_ids = {hunt["id"] for hunt in hunt_list}
+        last_accessed_id = (
+            request.user.last_accessed_hunt_id
+            if request.user.last_accessed_hunt_id in accessible_ids
+            else None
+        )
+        # Bundle user summary, last accessed hunt, and sheets_enabled so the Chrome
+        # extension can initialize its popup in a single round trip.
+        return Response(
+            {
+                "hunts": hunt_list,
+                "last_accessed_hunt_id": last_accessed_id,
+                "sheets_enabled": google_api_lib.enabled(),
+                "user": _serialize_user_summary(request.user),
+            }
+        )

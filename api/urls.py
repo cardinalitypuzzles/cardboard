@@ -56,6 +56,7 @@ tag_detail = views.PuzzleTagViewSet.as_view(
 )
 
 urlpatterns = [
+    path("v1/hunts", views.HuntListView.as_view(), name="hunt_list"),
     path("v1/hunts/<int:hunt_id>", hunt_detail, name="hunt_detail"),
     path("v1/hunts/<int:hunt_id>/puzzles", puzzle_list, name="puzzle_list"),
     path(
