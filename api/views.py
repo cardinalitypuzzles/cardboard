@@ -1,5 +1,6 @@
 import datetime
 import logging
+import re
 
 from dateutil import tz
 from django.conf import settings
@@ -7,18 +8,21 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from guardian.shortcuts import get_objects_for_user
 from rest_framework import status, viewsets
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 import chat.tasks
 import google_api_lib
 import google_api_lib.tasks
-from accounts.models import ExtensionToken
+from accounts.models import ExtensionAuthSession, ExtensionToken
 from answers.models import Answer
 from chat.models import ChatRoom
 from hunts.models import Hunt
@@ -548,6 +552,10 @@ class PuzzleNotesView(viewsets.ViewSet):
         return Response(PuzzleNotesSerializer(puzzle).data)
 
 
+SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}\Z")
+SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}\Z")
+
+
 def _serialize_user_summary(user):
     return {
         "username": user.username,
@@ -594,6 +602,149 @@ class HuntListView(APIView):
                 "user": _serialize_user_summary(request.user),
             }
         )
+
+
+@method_decorator(never_cache, name="dispatch")
+class ExtensionAuthStartView(APIView):
+    """Initiate a short-lived PKCE-bound Chrome extension authorization session."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "extension_auth_start"
+
+    def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response(
+                {"detail": "JSON object body is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        verifier_hash = request.data.get("verifier_hash")
+        if not isinstance(verifier_hash, str) or not SHA256_HEX_RE.match(verifier_hash):
+            return Response(
+                {"detail": "A valid SHA-256 hex verifier_hash is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        client_name = request.data.get("client_name", "Cardboard")
+        if not isinstance(client_name, str) or "\x00" in client_name:
+            return Response(
+                {"detail": "client_name must be a valid string."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Prune long-expired sessions with a grace window so recently expired
+        # sessions still return 410 Gone to the caller who initiated them.
+        cutoff = timezone.now() - datetime.timedelta(minutes=15)
+        ExtensionAuthSession.objects.filter(expires_at__lte=cutoff).delete()
+
+        session = ExtensionAuthSession.create_session(
+            verifier_hash=verifier_hash,
+            client_name=client_name,
+        )
+        authorize_url = request.build_absolute_uri(
+            reverse(
+                "extension_auth_authorize",
+                kwargs={"session_id": session.session_id},
+            )
+        )
+        expires_in = max(0, int((session.expires_at - timezone.now()).total_seconds()))
+        return Response(
+            {
+                "session_id": session.session_id,
+                "user_code": session.user_code,
+                "authorize_url": authorize_url,
+                "expires_in": expires_in,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@method_decorator(never_cache, name="dispatch")
+class ExtensionAuthExchangeView(APIView):
+    """Poll/exchange an approved PKCE-bound extension auth session for an API token."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "extension_auth_exchange"
+
+    def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response(
+                {"detail": "JSON object body is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        session_id = request.data.get("session_id")
+        code_verifier = request.data.get("code_verifier")
+        if (
+            not isinstance(session_id, str)
+            or not SESSION_ID_RE.match(session_id)
+            or not isinstance(code_verifier, str)
+            or not (32 <= len(code_verifier) <= 128)
+            or not code_verifier.isascii()
+        ):
+            return Response(
+                {"detail": "session_id and code_verifier are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            # Avoid select_related("user") here: PostgreSQL rejects FOR UPDATE
+            # on the nullable side of an outer join.
+            session = (
+                ExtensionAuthSession.objects.select_for_update()
+                .filter(session_id=session_id)
+                .first()
+            )
+            if session is None or not session.verify_code_verifier(code_verifier):
+                return Response(
+                    {"detail": "Invalid authorization session."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if session.is_expired():
+                session.delete()
+                return Response(
+                    {"status": "expired", "detail": "Authorization session expired."},
+                    status=status.HTTP_410_GONE,
+                )
+
+            if session.status == ExtensionAuthSession.STATUS_PENDING:
+                return Response({"status": "pending"}, status=status.HTTP_202_ACCEPTED)
+
+            if session.status == ExtensionAuthSession.STATUS_DENIED:
+                session.delete()
+                return Response(
+                    {"status": "denied", "detail": "Authorization was denied."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            user = session.user
+            if (
+                session.status == ExtensionAuthSession.STATUS_APPROVED
+                and user is not None
+                and user.is_active
+            ):
+                token_obj, raw_token = ExtensionToken.create_for_user(
+                    user, name=session.client_name
+                )
+                session.delete()
+                return Response(
+                    {
+                        "status": "approved",
+                        "token": raw_token,
+                        "expires_at": token_obj.expires_at.isoformat(),
+                        "user": _serialize_user_summary(user),
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
+            session.delete()
+            return Response(
+                {"status": "denied", "detail": "User account is inactive."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
 
 @method_decorator(never_cache, name="dispatch")
