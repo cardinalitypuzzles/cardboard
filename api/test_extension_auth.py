@@ -142,6 +142,7 @@ class ExtensionAuthTests(APITestCase):
         token_obj = ExtensionToken.objects.get(user=self.user)
         self.assertNotEqual(token_obj.token_hash, raw_token)
         self.assertEqual(token_obj.token_hash, ExtensionToken.hash_token(raw_token))
+        self.assertIsNone(token_obj.last_used_at)
 
         # 7. Use Bearer token (no session cookie, no CSRF token) on protected APIs
         ext_client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw_token}")
@@ -153,6 +154,9 @@ class ExtensionAuthTests(APITestCase):
         )
         self.assertIn("create_channel_by_default", hunts_resp.data["hunts"][0])
         self.assertIn("sheets_enabled", hunts_resp.data)
+
+        token_obj.refresh_from_db()
+        self.assertIsNotNone(token_obj.last_used_at)
 
         create_resp = ext_client.post(
             f"/api/v1/hunts/{self.hunt_allowed.id}/puzzles",
@@ -314,10 +318,11 @@ class ExtensionAuthTests(APITestCase):
             self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
             self.assertEqual(resp["WWW-Authenticate"], "Bearer")
 
-        # Whitespace-only Authorization header falls through as anonymous (403)
-        client.credentials(HTTP_AUTHORIZATION="   ")
-        ws_resp = client.get("/api/v1/hunts")
-        self.assertEqual(ws_resp.status_code, status.HTTP_403_FORBIDDEN)
+        # Whitespace-only or non-Bearer Authorization headers fall through as anonymous (403)
+        for non_bearer in ["   ", "Basic dXNlcjpwYXNz"]:
+            client.credentials(HTTP_AUTHORIZATION=non_bearer)
+            non_bearer_resp = client.get("/api/v1/hunts")
+            self.assertEqual(non_bearer_resp.status_code, status.HTTP_403_FORBIDDEN)
 
         # Expired token
         token_obj, raw_token = ExtensionToken.create_for_user(self.user)
