@@ -450,6 +450,16 @@ class ExtensionAuthTests(APITestCase):
             ).status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+        # Lone UTF-16 surrogate (non-ASCII) must return 400 instead of 500
+        self.assertFalse(session.verify_code_verifier("a" * 31 + "\ud800"))
+        self.assertEqual(
+            client.post(
+                "/api/v1/auth/extension/exchange",
+                f'{{"session_id": "{session.session_id}", "code_verifier": "{"a" * 31}\\ud800"}}',
+                content_type="application/json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
 
     @override_settings(
         CORS_ALLOWED_ORIGINS=["chrome-extension://fhldkjfidcbfienegpehemncionolmfa"],
