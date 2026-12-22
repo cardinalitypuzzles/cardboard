@@ -674,7 +674,7 @@ function pollForCreatedSheet(
     sheetPollTimerId = setTimeout(pollOnce, intervalMs);
   }
 
-  pollOnce();
+  sheetPollTimerId = setTimeout(pollOnce, intervalMs);
 }
 
 async function loadHuntPuzzles(huntId) {
@@ -1019,9 +1019,10 @@ els.switchServerButton.addEventListener("click", async () => {
 });
 
 els.disconnectButton.addEventListener("click", async () => {
-  if (!currentOrigin) {
+  if (!currentOrigin || els.disconnectButton.disabled) {
     return;
   }
+  els.disconnectButton.disabled = true;
   showBanner(null);
   try {
     await sendBackgroundMessage({
@@ -1035,6 +1036,8 @@ els.disconnectButton.addEventListener("click", async () => {
     await showMainView();
   } catch (err) {
     await handleError(err);
+  } finally {
+    els.disconnectButton.disabled = false;
   }
 });
 
