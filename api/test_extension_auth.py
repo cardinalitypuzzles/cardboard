@@ -153,7 +153,7 @@ class ExtensionAuthTests(APITestCase):
             [h["id"] for h in hunts_resp.data["hunts"]], [self.hunt_allowed.id]
         )
         self.assertIn("create_channel_by_default", hunts_resp.data["hunts"][0])
-        self.assertIn("sheets_enabled", hunts_resp.data)
+        self.assertIn("sheets_enabled", hunts_resp.data["metadata"])
 
         token_obj.refresh_from_db()
         self.assertIsNotNone(token_obj.last_used_at)
@@ -360,12 +360,14 @@ class ExtensionAuthTests(APITestCase):
         client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw_token}")
         resp = client.get("/api/v1/hunts")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertIsNone(resp.data["last_accessed_hunt_id"])
+        self.assertIsNone(resp.data["metadata"]["last_accessed_hunt_id"])
 
         self.user.last_accessed_hunt = self.hunt_allowed
         self.user.save(update_fields=["last_accessed_hunt"])
         resp2 = client.get("/api/v1/hunts")
-        self.assertEqual(resp2.data["last_accessed_hunt_id"], self.hunt_allowed.id)
+        self.assertEqual(
+            resp2.data["metadata"]["last_accessed_hunt_id"], self.hunt_allowed.id
+        )
 
     def test_token_management_page_validation_and_scoping(self):
         my_token, _ = ExtensionToken.create_for_user(self.user, name="Cardboard")
