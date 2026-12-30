@@ -844,18 +844,21 @@ async function showMainView() {
       return;
     }
 
+    const metadata = data.metadata || {};
     currentHunts = Array.isArray(data.hunts) ? data.hunts : [];
     currentSheetsEnabled =
-      typeof data.sheets_enabled === "boolean" ? data.sheets_enabled : true;
+      typeof metadata.sheets_enabled === "boolean"
+        ? metadata.sheets_enabled
+        : true;
 
-    if (data.user) {
+    if (metadata.user) {
       await sendBackgroundMessage({
         type: "UPDATE_CONNECTION_METADATA",
         origin,
         token,
-        patch: { user: data.user },
+        patch: { user: metadata.user },
       }).catch(() => {});
-      renderAccountInfo(origin, data.user);
+      renderAccountInfo(origin, metadata.user);
     }
 
     els.huntSelect.replaceChildren();
@@ -876,7 +879,7 @@ async function showMainView() {
     const accessibleIds = new Set(currentHunts.map((h) => String(h.id)));
     const preferredIds = [
       conn.huntId,
-      data.last_accessed_hunt_id,
+      metadata.last_accessed_hunt_id,
       currentHunts[0].id,
     ];
     const chosenId = preferredIds.find(
