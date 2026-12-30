@@ -198,6 +198,7 @@ export const SiteHeader = ({ huntId }: { huntId?: HuntId }) => {
         style={{
           display: "flex",
           flexDirection: "column",
+          overflowY: "auto",
         }}
       >
         {hunt.is_admin && (
@@ -210,6 +211,9 @@ export const SiteHeader = ({ huntId }: { huntId?: HuntId }) => {
         </a>
         <a className="nav-link" href="/tools">
           {t("tools-and-references")}
+        </a>
+        <a className="nav-link" href="/accounts/extension-tokens/">
+          {t("chrome-extension")}
         </a>
         <form method="post" action="/accounts/logout/">
           <input

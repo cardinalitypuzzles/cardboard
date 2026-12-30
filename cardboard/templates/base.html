@@ -59,6 +59,9 @@
                         <li class="nav-item">
                             <a class="nav-link" href="{% url 'tools' %}">Tools and References</a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{% url 'extension_tokens' %}">Chrome Extension</a>
+                        </li>
                         {% if hunt.settings.answer_queue_enabled %}
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'answers:queue' %}">Answer Queue</a>

@@ -5,6 +5,7 @@
   "hunt-settings": "Hunt设置",
   "back-to-index": "返回Hunt列表",
   "tools-and-references": "工具与参考资料",
+  "chrome-extension": "Chrome 扩展",
   "logout": "退出登录",
   "logged-in-as": "当前用户：{{user}}",
   "chat-settings": "聊天室设置",

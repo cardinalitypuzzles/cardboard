@@ -95,7 +95,7 @@ body {
   border: none;
 }
 
-.bootstrap[data-bs-theme="dark"] a:not(.dropdown-item) {
+.bootstrap[data-bs-theme="dark"] a:not(.dropdown-item):not(.btn) {
   color: #007bff;
 }
 

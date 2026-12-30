@@ -80,6 +80,16 @@ urlpatterns = [
         name="tag_detail",
     ),
     path(
+        "v1/auth/extension/start",
+        views.ExtensionAuthStartView.as_view(),
+        name="extension_auth_start",
+    ),
+    path(
+        "v1/auth/extension/exchange",
+        views.ExtensionAuthExchangeView.as_view(),
+        name="extension_auth_exchange",
+    ),
+    path(
         "v1/auth/extension/revoke",
         views.ExtensionTokenRevokeView.as_view(),
         name="extension_token_revoke",

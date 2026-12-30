@@ -208,10 +208,18 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "NUM_PROXIES": int(os.environ.get("DRF_NUM_PROXIES", "1")),
+    "DEFAULT_THROTTLE_RATES": {
+        "extension_auth_start": "30/min",
+        "extension_auth_exchange": "300/min",
+    },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
 
 EXTENSION_TOKEN_TTL_DAYS = int(os.environ.get("EXTENSION_TOKEN_TTL_DAYS", "90"))
+EXTENSION_AUTH_SESSION_TTL_SECONDS = int(
+    os.environ.get("EXTENSION_AUTH_SESSION_TTL_SECONDS", "300")
+)
 
 import dj_database_url
 
