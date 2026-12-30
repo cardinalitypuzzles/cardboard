@@ -15,7 +15,8 @@ import EditPuzzleTagsModal from "./EditPuzzleTagsModal";
 import useInterval from "@use-it/interval";
 import TagPill from "./TagPill";
 import { SiteHeader } from "./SiteHeader";
-import { puzzleComparator } from "./utils";
+import { makePuzzleComparator } from "./utils";
+import type { PuzzleSortConfig } from "./utils";
 
 import { useStore, RootState } from "./store";
 import type { HuntId, PuzzleId, Puzzle, PuzzleTableData } from "./types";
@@ -31,7 +32,10 @@ const MODAL_COMPONENTS: Record<string, any> = {
   EDIT_TAGS: EditPuzzleTagsModal,
 };
 
-const makePuzzleTableData = (ids: Puzzle[]): PuzzleTableData[] => {
+const makePuzzleTableData = (
+  ids: Puzzle[],
+  sortConfig: PuzzleSortConfig | null
+): PuzzleTableData[] => {
   // Make a deep copy of everything first
   const rowsCopy: PuzzleTableData[] = ids.map((id) => ({
     ...id,
@@ -57,11 +61,12 @@ const makePuzzleTableData = (ids: Puzzle[]): PuzzleTableData[] => {
   });
   // Once all the meta-child relationships are there, we can sort
   // every list of puzzles: all the subRows lists, and the list of outer puzzles as well.
+  const comparator = makePuzzleComparator(sortConfig);
   rowsCopy.forEach((row) => {
-    row.subRows.sort(puzzleComparator);
+    row.subRows.sort(comparator);
   });
   const outerRows = rowsCopy.filter((row) => row.metas.length == 0);
-  outerRows.sort(puzzleComparator);
+  outerRows.sort(comparator);
   return outerRows;
 };
 
@@ -82,6 +87,7 @@ export const HuntViewMain = (props: { huntId: HuntId }) => {
     (state) => state.filterSlice
   );
   const filterSolved = useStore((state) => state.filterSlice.solveStateFilter);
+  const sortConfig = useStore((state) => state.filterSlice.sortConfig);
   const { hideAlert } = useStore((state) => state.alertSlice);
 
   const l = useStore((state) => state.puzzlesSlice.lastUpdate);
@@ -104,8 +110,8 @@ export const HuntViewMain = (props: { huntId: HuntId }) => {
   }, [alert.id]);
 
   const tableData = React.useMemo(
-    () => makePuzzleTableData(Object.values(puzzles)),
-    [puzzles]
+    () => makePuzzleTableData(Object.values(puzzles), sortConfig),
+    [puzzles, sortConfig]
   );
 
   return (
