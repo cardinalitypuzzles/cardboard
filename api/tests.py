@@ -808,10 +808,10 @@ class HuntListViewTests(APITestCase):
             [h["id"] for h in data["hunts"]],
             [self.hunt_active.id, self.hunt_archived.id],
         )
-        self.assertIsNone(data["last_accessed_hunt_id"])
-        self.assertFalse(data["sheets_enabled"])
+        self.assertIsNone(data["metadata"]["last_accessed_hunt_id"])
+        self.assertFalse(data["metadata"]["sheets_enabled"])
         self.assertEqual(
-            data["user"],
+            data["metadata"]["user"],
             {
                 "username": "solver",
                 "email": "solver@example.com",
@@ -826,4 +826,6 @@ class HuntListViewTests(APITestCase):
         self.user.last_accessed_hunt = self.hunt_active
         self.user.save(update_fields=["last_accessed_hunt"])
         resp2 = self.client.get("/api/v1/hunts")
-        self.assertEqual(resp2.json()["last_accessed_hunt_id"], self.hunt_active.id)
+        self.assertEqual(
+            resp2.json()["metadata"]["last_accessed_hunt_id"], self.hunt_active.id
+        )

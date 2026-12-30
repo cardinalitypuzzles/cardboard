@@ -583,13 +583,13 @@ class HuntListView(APIView):
             if request.user.last_accessed_hunt_id in accessible_ids
             else None
         )
-        # Bundle user summary, last accessed hunt, and sheets_enabled so the Chrome
-        # extension can initialize its popup in a single round trip.
         return Response(
             {
                 "hunts": hunt_list,
-                "last_accessed_hunt_id": last_accessed_id,
-                "sheets_enabled": google_api_lib.enabled(),
-                "user": _serialize_user_summary(request.user),
+                "metadata": {
+                    "last_accessed_hunt_id": last_accessed_id,
+                    "sheets_enabled": google_api_lib.enabled(),
+                    "user": _serialize_user_summary(request.user),
+                },
             }
         )
