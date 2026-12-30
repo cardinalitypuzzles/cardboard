@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block page_content %}
+<div class="container py-4" style="max-width: 800px;">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Connected Chrome Extensions</h2>
+        {% if tokens %}
+            <form method="post" class="mb-0">
+                {% csrf_token %}
+                <button type="submit" name="revoke_all" value="1" class="btn btn-sm btn-outline-danger">
+                    Revoke All
+                </button>
+            </form>
+        {% endif %}
+    </div>
+
+    <p class="text-muted">
+        API tokens issued to the Cardboard Chrome extension for your account.
+        Revoking a token immediately disconnects that browser from Cardboard.
+    </p>
+
+    {% if tokens %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Token Prefix</th>
+                        <th>Created</th>
+                        <th>Last Used</th>
+                        <th>Expires</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for token in tokens %}
+                        <tr>
+                            <td>{{ token.name }}</td>
+                            <td><code>{{ token.token_prefix }}...</code></td>
+                            <td>{{ token.created_at|date:"Y-m-d H:i" }}</td>
+                            <td>
+                                {% if token.last_used_at %}
+                                    {{ token.last_used_at|date:"Y-m-d H:i" }}
+                                {% else %}
+                                    <span class="text-muted">Never</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {{ token.expires_at|date:"Y-m-d" }}
+                                {% if token.is_expired %}
+                                    <span class="badge bg-secondary">Expired</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <form method="post" class="mb-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="token_id" value="{{ token.pk }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        Revoke
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="alert alert-light border" role="alert">
+            No Chrome extension tokens are currently active for your account.
+            Connect from the Cardboard Chrome extension (v2.0+) to issue a token.
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
