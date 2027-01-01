@@ -2,6 +2,11 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { Table as BootstrapTable } from "react-bootstrap";
 import { matchSorter } from "match-sorter";
+import {
+  faSort,
+  faSortDown,
+  faSortUp,
+} from "@fortawesome/free-solid-svg-icons";
 import { filterRowsBySolveState } from "./solveStateFilter";
 import type { SOLVE_STATE_FILTER_OPTIONS } from "./filterSlice";
 
@@ -15,7 +20,9 @@ import UsersCell from "./UsersCell";
 import { LinkCell } from "./LinkCell";
 
 import { useStore } from "./store";
+import { TypeIgnoredFontAwesomeIcon } from "./types";
 import type { PuzzleRow, PuzzleTableData, PuzzleTag } from "./types";
+import type { PuzzleSortColumn, PuzzleSortConfig } from "./utils";
 
 function buildPuzzleTree(data: PuzzleTableData[]): {
   rows: PuzzleRow[];
@@ -238,6 +245,47 @@ const UNASSIGNED_RAIL_COLOR = "var(--cb-unassigned-rail)";
 // Top-level row id that a row belongs to (rows are keyed "<id>.<id>...").
 const topLevelId = (row: PuzzleRow) => parseInt(row.id.split(".")[0], 10);
 
+const SortableColumnHeader = ({
+  label,
+  column,
+  className,
+  sortConfig,
+  onToggle,
+}: {
+  label: string;
+  column: PuzzleSortColumn;
+  className: string;
+  sortConfig: PuzzleSortConfig | null;
+  onToggle: (column: PuzzleSortColumn) => void;
+}) => {
+  const isActive = sortConfig?.column === column;
+  const icon = !isActive
+    ? faSort
+    : sortConfig.direction === "asc"
+    ? faSortUp
+    : faSortDown;
+  const ariaSort = !isActive
+    ? "none"
+    : sortConfig.direction === "asc"
+    ? "ascending"
+    : "descending";
+
+  return (
+    <th className={className} aria-sort={ariaSort}>
+      <button
+        type="button"
+        className={
+          isActive ? "cb-sort-header cb-sort-header-active" : "cb-sort-header"
+        }
+        onClick={() => onToggle(column)}
+      >
+        {label}
+        <TypeIgnoredFontAwesomeIcon icon={icon} className="cb-sort-icon" />
+      </button>
+    </th>
+  );
+};
+
 export const PuzzleTable = React.memo(
   ({
     data,
@@ -250,6 +298,10 @@ export const PuzzleTable = React.memo(
   }) => {
     const { t, i18n } = useTranslation();
     const filter = useStore((state) => state.filterSlice.filterValue);
+    const sortConfig = useStore((state) => state.filterSlice.sortConfig);
+    const toggleSortColumn = useStore(
+      (state) => state.filterSlice.toggleSortColumn
+    );
     const collapsedPuzzles = useStore((state) =>
       state.collapsedPuzzlesSlice.getCollapsedPuzzles(
         CURRENT_HUNT_ID.toString()
@@ -342,14 +394,38 @@ export const PuzzleTable = React.memo(
         <thead>
           <tr>
             <th className="table-side-colorbar"></th>
-            <th className="col-2">{t("table-puzzle-name")}</th>
+            <SortableColumnHeader
+              label={t("table-puzzle-name")}
+              column="name"
+              className="col-2"
+              sortConfig={sortConfig}
+              onToggle={toggleSortColumn}
+            />
             <th className="col-1">{t("table-puzzle-links")}</th>
             <th className="col-2">{t("table-puzzle-tags")}</th>
             <th className="col-2">{t("table-puzzle-notes")}</th>
             <th></th>
-            <th className="col-2">{t("table-puzzle-answer")}</th>
-            <th className="col-1">{t("table-puzzle-status")}</th>
-            <th className="col-1">{t("table-puzzle-created")}</th>
+            <SortableColumnHeader
+              label={t("table-puzzle-answer")}
+              column="answer"
+              className="col-2"
+              sortConfig={sortConfig}
+              onToggle={toggleSortColumn}
+            />
+            <SortableColumnHeader
+              label={t("table-puzzle-status")}
+              column="status"
+              className="col-1"
+              sortConfig={sortConfig}
+              onToggle={toggleSortColumn}
+            />
+            <SortableColumnHeader
+              label={t("table-puzzle-created")}
+              column="created"
+              className="col-1"
+              sortConfig={sortConfig}
+              onToggle={toggleSortColumn}
+            />
           </tr>
         </thead>
         <tbody>{rowsList}</tbody>

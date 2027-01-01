@@ -3,6 +3,13 @@ import { immer } from "zustand/middleware/immer"; // eslint-disable-line
 
 import { PuzzleTag } from "./types";
 import { RootState } from "./store";
+import {
+  PuzzleSortColumn,
+  PuzzleSortConfig,
+  loadPuzzleSortConfig,
+  nextPuzzleSortConfig,
+  savePuzzleSortConfig,
+} from "./utils";
 
 export enum SOLVE_STATE_FILTER_OPTIONS {
   ALL = 1,
@@ -15,10 +22,12 @@ export interface FilterSlice {
     filterValue: string;
     solveStateFilter: SOLVE_STATE_FILTER_OPTIONS;
     tags: PuzzleTag[];
+    sortConfig: PuzzleSortConfig | null;
 
     setFilterValue: (filterValue: string) => void;
     setSolveStateFilter: (solveStateFilter: SOLVE_STATE_FILTER_OPTIONS) => void;
     toggleFilterTag: (newTag: PuzzleTag) => void;
+    toggleSortColumn: (column: PuzzleSortColumn) => void;
   };
 }
 
@@ -32,6 +41,7 @@ export const filterSlice: StateCreator<
     filterValue: "",
     solveStateFilter: SOLVE_STATE_FILTER_OPTIONS.ALL,
     tags: [] as PuzzleTag[],
+    sortConfig: loadPuzzleSortConfig(),
 
     setFilterValue: (filterValue: string) => {
       set((state) => {
@@ -57,6 +67,13 @@ export const filterSlice: StateCreator<
         }
 
         state.filterSlice.tags = state.filterSlice.tags.concat([newTag]);
+      });
+    },
+    toggleSortColumn: (column: PuzzleSortColumn) => {
+      const next = nextPuzzleSortConfig(get().filterSlice.sortConfig, column);
+      savePuzzleSortConfig(next);
+      set((state) => {
+        state.filterSlice.sortConfig = next;
       });
     },
   },

@@ -199,3 +199,26 @@ body {
   width: 100%;
   cursor: pointer;
 }
+
+.cb-sort-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cb-sort-icon {
+  opacity: 0.35;
+}
+
+.cb-sort-header:hover .cb-sort-icon,
+.cb-sort-header:focus-visible .cb-sort-icon,
+.cb-sort-header-active .cb-sort-icon {
+  opacity: 1;
+}
